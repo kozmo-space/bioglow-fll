@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BioGlow | Yarasa Mağarası Ekosistem Koruma & Telemetri Paneli</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --card: #0f172a;
+    --border: #1e293b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --glow: #10b981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 20px; }
+  .header { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 16px 24px; border-radius: 14px; border: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+  .brand h1 { font-size: 1.4rem; letter-spacing: 0.5px; color: #38bdf8; }
+  .brand p { font-size: 0.85rem; color: var(--muted); }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button { padding: 10px 16px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.9rem; }
+  .btn-sim { background: #1e293b; color: #38bdf8; border: 1px solid #38bdf8; }
+  .btn-sim.active { background: #38bdf8; color: #070b14; }
+  .btn-usb { background: #10b981; color: #052e16; }
+  .btn-usb:hover { background: #34d399; }
+  .btn-add { background: #2563eb; color: white; }
+  .btn-rem { background: #334155; color: white; }
+  .grid { display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
+  @media (max-width: 850px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .glow-box { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .orb { width: 150px; height: 150px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 45px var(--glow), inset 0 0 20px rgba(255,255,255,0.4); transition: all 0.5s ease; margin: 20px 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem; color: #052e16; text-shadow: 0 1px 2px rgba(255,255,255,0.5); }
+  .status-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 6px; }
+  .status-desc { font-size: 0.88rem; color: var(--muted); line-height: 1.4; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .metric { background: #090f1d; border: 1px solid var(--border); padding: 16px; border-radius: 12px; }
+  .metric-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .metric-val { font-size: 1.7rem; font-weight: 800; margin: 6px 0; }
+  .metric-sub { font-size: 0.8rem; color: #64748b; }
+  .sim-bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #090f1d; padding: 14px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+  canvas { width: 100%; height: 180px; background: #060a12; border-radius: 10px; border: 1px solid var(--border); }
+  .logs { margin-top: 14px; max-height: 120px; overflow-y: auto; font-family: monospace; font-size: 0.82rem; color: #94a3b8; background: #060a12; padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
+  .log-item { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="brand">
+    <h1>🦇 BioGlow — Kozmo Space FLL</h1>
+    <p>Yarasa Mağarası Mikro-İklim & Sessiz Işık Koruma Telemetri Sistemi</p>
+  </div>
+  <div class="controls">
+    <button id="btnSim" class="btn-sim active" onclick="setMode('sim')">Simülasyon Modu</button>
+    <button id="btnUsb" class="btn-usb" onclick="connectArduino()">🔌 Arduino Bağla (USB)</button>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card glow-box">
+    <span style="font-size:0.8rem; color:#94a3b8; letter-spacing:1px;">SESSİZ IŞIK UYARI KÜRESİ</span>
+    <div id="orb" class="orb">GÜVENLİ</div>
+    <div id="statusTitle" class="status-title" style="color:#10b981;">Ekosistem Dengede</div>
+    <div id="statusDesc" class="status-desc">Mağara içi gaz ve sıcaklık değerleri yarasa kolonisi için ideal aralıkta. Ziyaretçi girişine izin veriliyor.</div>
+  </div>
+
+  <div class="card">
+    <div id="simControls" class="sim-bar">
+      <div>
+        <strong>🧪 Canlı Ziyaretçi Simülatörü:</strong>
+        <span style="font-size:0.85rem; color:#94a3b8;">Mağaraya turist giriş/çıkışını test et</span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-add" onclick="changeVisitors(1)">+1 Ziyaretçi Girsin</button>
+        <button class="btn-rem" onclick="changeVisitors(-1)">-1 Ziyaretçi Çıksın</button>
+        <button class="btn-rem" onclick="resetSim()">Sıfırla</button>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">İçerideki İnsan (IR)</div>
+        <div id="valPeople" class="metric-val" style="color:#38bdf8;">0 Kişi</div>
+        <div class="metric-sub">Maks. Kapasite: 8 Kişi</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Karbondioksit (CO₂)</div>
+        <div id="valCo2" class="metric-val" style="color:#10b981;">420 ppm</div>
+        <div class="metric-sub">Eşik Sınırı: 800 ppm</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Oksijen (O₂)</div>
+        <div id="valO2" class="metric-val" style="color:#a78bfa;">%20.90</div>
+        <div class="metric-sub">Normal: %20.5 - %21.0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Sıcaklık & Nem</div>
+        <div id="valTemp" class="metric-val" style="color:#facc15;">14.2°C / %82</div>
+        <div class="metric-sub">Mağara Mikro-İklimi</div>
+      </div>
+    </div>
+
+    <canvas id="chart" width="700" height="180"></canvas>
+    <div id="logs" class="logs">
+      <div class="log-item">[SİSTEM] BioGlow Telemetri İstasyonu başlatıldı. Simülasyon aktif.</div>
+    </div>
+  </div>
+</div>
+<script>
+let mode = 'sim';
+let people = 0, co2 = 420, o2 = 20.90, temp = 14.2, hum = 82.0;
+let history = [420, 421, 420, 422, 420];
+let port = null, reader = null;
+
+function addLog(msg) {
+  const logs = document.getElementById('logs');
+  const time = new Date().toLocaleTimeString();
+  logs.innerHTML = `<div class="log-item">[${time}] ${msg}</div>` + logs.innerHTML;
+}
+
+function setMode(newMode) {
+  mode = newMode;
+  document.getElementById('btnSim').classList.toggle('active', mode === 'sim');
+  document.getElementById('simControls').style.display = mode === 'sim' ? 'flex' : 'none';
+  addLog(mode === 'sim' ? 'Simülasyon moduna geçildi.' : 'Gerçek Arduino USB (Serial) modu aktif.');
+}
+
+function changeVisitors(delta) {
+  if (mode !== 'sim') return;
+  people = Math.max(0, people + delta);
+  addLog(delta > 0 ? `Mağaraya 1 ziyaretçi girdi (Toplam: ${people})` : `Mağaradan 1 ziyaretçi çıktı (Toplam: ${people})`);
+  updateSimulation();
+}
+
+function resetSim() {
+  people = 0; co2 = 420; o2 = 20.90; temp = 14.2; hum = 82.0;
+  addLog('Simülasyon verileri başlangıç değerlerine sıfırlandı.');
+  updateUI();
+}
+
+function updateSimulation() {
+  if (mode !== 'sim') return;
+  const targetCo2 = 420 + (people * 62) + (Math.random() * 8 - 4);
+  co2 = Math.round(co2 + (targetCo2 - co2) * 0.45);
+  o2 = +(20.90 - (people * 0.045)).toFixed(2);
+  temp = +(14.2 + (people * 0.14)).toFixed(1);
+  hum = +(82.0 + (people * 0.35)).toFixed(1);
+  updateUI();
+}
+
+function updateUI() {
+  document.getElementById('valPeople').innerText = `${people} Kişi`;
+  document.getElementById('valCo2').innerText = `${co2} ppm`;
+  document.getElementById('valO2').innerText = `%${o2.toFixed(2)}`;
+  document.getElementById('valTemp').innerText = `${temp}°C / %${hum}`;
+
+  const orb = document.getElementById('orb');
+  const title = document.getElementById('statusTitle');
+  const desc = document.getElementById('statusDesc');
+  const co2El = document.getElementById('valCo2');
+
+  if (co2 < 800 && people <= 8) {
+    document.documentElement.style.setProperty('--glow', '#10b981');
+    orb.innerText = 'GÜVENLİ';
+    orb.style.color = '#052e16';
+    title.innerText = 'Ekosistem Dengede (Yeşil Işık)';
+    title.style.color = '#10b981';
+    co2El.style.color = '#10b981';
+    desc.innerText = 'Mağara içi gaz ve sıcaklık değerleri yarasa kolonisi için ideal aralıkta. Ziyaretçi girişine izin veriliyor.';
+  } else if (co2 < 1200 && people <= 14) {
+    document.documentElement.style.setProperty('--glow', '#f59e0b');
+    orb.innerText = 'DİKKAT';
+    orb.style.color = '#451a03';
+    title.innerText = 'Mikro-İklim Değişimi (Amber Işık)';
+    title.style.color = '#f59e0b';
+    co2El.style.color = '#f59e0b';
+    desc.innerText = 'CO₂ seviyesi yükseliyor! Yarasaların strese girmemesi için yeni turist girişi yavaşlatılmalı.';
+  } else {
+    document.documentElement.style.setProperty('--glow', '#ef4444');
+    orb.innerText = 'KRİTİK';
+    orb.style.color = '#ffffff';
+    title.innerText = 'GİRİŞİ DURDURUN! (Kırmızı Işık)';
+    title.style.color = '#ef4444';
+    co2El.style.color = '#ef4444';
+    desc.innerText = 'Tehlikeli CO₂ ve ısı artışı! Yarasaların uyanmaması için mağara girişi otomatik kilitlendi.';
+  }
+
+  history.push(co2);
+  if (history.length > 25) history.shift();
+  drawChart();
+}
+
+function drawChart() {
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  for (let y = 30; y < 180; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  history.forEach((val, idx) => {
+    const x = (idx / (history.length - 1)) * (canvas.width - 40) + 20;
+    const y = canvas.height - Math.min(160, Math.max(20, ((val - 350) / 1200) * 150));
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+async function connectArduino() {
+  if (!('serial' in navigator)) {
+    alert('Tarayıcınız Web Serial API desteklemiyor. Lütfen Google Chrome veya Microsoft Edge kullanın.');
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 9600 });
+    setMode('usb');
+    addLog('Arduino USB portuna başarıyla bağlanıldı (9600 baud).');
+    const decoder = new TextDecoderStream();
+    port.readable.pipeTo(decoder.writable);
+    reader = decoder.readable.getReader();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const parts = line.trim().split(',');
+        if (parts.length === 5) {
+          people = parseInt(parts[0]) || 0;
+          co2 = parseInt(parts[1]) || 420;
+          o2 = parseFloat(parts[2]) || 20.9;
+          temp = parseFloat(parts[3]) || 14.2;
+          hum = parseFloat(parts[4]) || 82.0;
+          updateUI();
+        }
+      }
+    }
+  } catch (err) {
+    addLog('USB Bağlantı Hatası: ' + err.message);
+  }
+}
+
+setInterval(() => { if (mode === 'sim') updateSimulation(); }, 1500);
+updateUI();
+</script>
+</body>
+</html>
