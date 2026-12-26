@@ -20,10 +20,13 @@
   .brand p { font-size: 0.85rem; color: var(--muted); }
   .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   button { padding: 10px 16px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.9rem; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn-sim { background: #1e293b; color: #38bdf8; border: 1px solid #38bdf8; }
   .btn-sim.active { background: #38bdf8; color: #070b14; }
   .btn-usb { background: #10b981; color: #052e16; }
   .btn-usb:hover { background: #34d399; }
+  .btn-settings { background: #1e293b; color: #f8fafc; border: 1px solid #475569; }
+  .btn-settings:hover { background: #334155; }
   .btn-add { background: #2563eb; color: white; }
   .btn-rem { background: #334155; color: white; }
   .grid { display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
@@ -42,6 +45,23 @@
   canvas { width: 100%; height: 180px; background: #060a12; border-radius: 10px; border: 1px solid var(--border); }
   .logs { margin-top: 14px; max-height: 120px; overflow-y: auto; font-family: monospace; font-size: 0.82rem; color: #94a3b8; background: #060a12; padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
   .log-item { margin-bottom: 4px; }
+
+  /* Ayarlar Modal Stilleri */
+  .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(7, 11, 20, 0.82); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; padding: 16px; }
+  .modal-box { background: var(--card); border: 1px solid #334155; border-radius: 14px; width: 100%; max-width: 440px; padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.6); }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .modal-header h2 { font-size: 1.15rem; color: #38bdf8; }
+  .close-btn { background: none; color: var(--muted); font-size: 1.2rem; padding: 4px 8px; }
+  .setting-group { margin-bottom: 16px; }
+  .setting-group label { display: flex; justify-content: space-between; font-size: 0.88rem; color: var(--text); margin-bottom: 6px; font-weight: 600; }
+  .setting-group label span { color: #38bdf8; }
+  .setting-group input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
+  .setting-group select { width: 100%; padding: 9px; border-radius: 8px; background: #090f1d; color: var(--text); border: 1px solid #334155; font-size: 0.9rem; }
+  .checkbox-row { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; color: var(--muted); cursor: pointer; }
+  .checkbox-row input { width: 16px; height: 16px; accent-color: #10b981; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .btn-save { flex: 1; background: #10b981; color: #052e16; }
+  .btn-reset-set { background: #ef4444; color: white; }
 </style>
 </head>
 <body>
@@ -54,6 +74,7 @@
   <div class="controls">
     <button id="btnSim" class="btn-sim active" onclick="setMode('sim')">Simülasyon Modu</button>
     <button id="btnUsb" class="btn-usb" onclick="connectArduino()">🔌 Arduino Bağla (USB)</button>
+    <button class="btn-settings" onclick="openSettings()">⚙️ Ayarlar</button>
   </div>
 </div>
 
@@ -72,7 +93,7 @@
         <span style="font-size:0.85rem; color:#94a3b8;">Mağaraya turist giriş/çıkışını test et</span>
       </div>
       <div style="display:flex; gap:8px;">
-        <button class="btn-add" onclick="changeVisitors(1)">+1 Ziyaretçi Girsin</button>
+        <button id="btnAddVisitor" class="btn-add" onclick="changeVisitors(1)">+1 Ziyaretçi Girsin</button>
         <button class="btn-rem" onclick="changeVisitors(-1)">-1 Ziyaretçi Çıksın</button>
         <button class="btn-rem" onclick="resetSim()">Sıfırla</button>
       </div>
@@ -82,12 +103,12 @@
       <div class="metric">
         <div class="metric-label">İçerideki İnsan (IR)</div>
         <div id="valPeople" class="metric-val" style="color:#38bdf8;">0 Kişi</div>
-        <div class="metric-sub">Maks. Kapasite: 8 Kişi</div>
+        <div id="subPeople" class="metric-sub">Maks. Kapasite: 8 Kişi</div>
       </div>
       <div class="metric">
         <div class="metric-label">Karbondioksit (CO₂)</div>
         <div id="valCo2" class="metric-val" style="color:#10b981;">420 ppm</div>
-        <div class="metric-sub">Eşik Sınırı: 800 ppm</div>
+        <div id="subCo2" class="metric-sub">Eşik Sınırı: 800 ppm</div>
       </div>
       <div class="metric">
         <div class="metric-label">Oksijen (O₂)</div>
@@ -107,7 +128,62 @@
     </div>
   </div>
 </div>
+
+<!-- ⚙️ AYARLAR PENCERESİ (MODAL) -->
+<div id="settingsModal" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h2>⚙️ BioGlow Sistem Ayarları</h2>
+      <button class="close-btn" onclick="closeSettings()">✖</button>
+    </div>
+
+    <div class="setting-group">
+      <label>Maks. Güvenli Kapasite (Yeşil): <span id="lblMaxCap">8 Kişi</span></label>
+      <input type="range" id="setMaxCap" min="2" max="25" value="8" oninput="document.getElementById('lblMaxCap').innerText = this.value + ' Kişi'">
+    </div>
+
+    <div class="setting-group">
+      <label>CO₂ Uyarı Eşiği (Amber): <span id="lblCo2Warn">800 ppm</span></label>
+      <input type="range" id="setCo2Warn" min="500" max="1500" step="50" value="800" oninput="document.getElementById('lblCo2Warn').innerText = this.value + ' ppm'">
+    </div>
+
+    <div class="setting-group">
+      <label>CO₂ Kritik Sınırı (Kırmızı): <span id="lblCo2Crit">1200 ppm</span></label>
+      <input type="range" id="setCo2Crit" min="800" max="2500" step="50" value="1200" oninput="document.getElementById('lblCo2Crit').innerText = this.value + ' ppm'">
+    </div>
+
+    <div class="setting-group">
+      <label>Arduino Seri Port Hızı (Baud Rate):</label>
+      <select id="setBaud">
+        <option value="9600">9600 baud (Standart Arduino)</option>
+        <option value="115200">115200 baud (ESP32 / Hızlı Sensör)</option>
+      </select>
+    </div>
+
+    <div class="setting-group">
+      <label class="checkbox-row">
+        <input type="checkbox" id="setAutoLock" checked>
+        Kritik seviyede giriş butonunu otomatik kilitle
+      </label>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-save" onclick="saveSettings()">Kaydet ve Uygula</button>
+      <button class="btn-reset-set" onclick="resetDefaultSettings()">Varsayılan</button>
+    </div>
+  </div>
+</div>
+
 <script>
+// Varsayılan ve Kayıtlı Ayarlar
+let config = JSON.parse(localStorage.getItem('bioglow_config')) || {
+  maxCap: 8,
+  co2Warn: 800,
+  co2Crit: 1200,
+  baudRate: 9600,
+  autoLock: true
+};
+
 let mode = 'sim';
 let people = 0, co2 = 420, o2 = 20.90, temp = 14.2, hum = 82.0;
 let history = [420, 421, 420, 422, 420];
@@ -119,6 +195,54 @@ function addLog(msg) {
   logs.innerHTML = `<div class="log-item">[${time}] ${msg}</div>` + logs.innerHTML;
 }
 
+// Ayarlar Penceresi Kontrolleri
+function openSettings() {
+  document.getElementById('setMaxCap').value = config.maxCap;
+  document.getElementById('lblMaxCap').innerText = config.maxCap + ' Kişi';
+  document.getElementById('setCo2Warn').value = config.co2Warn;
+  document.getElementById('lblCo2Warn').innerText = config.co2Warn + ' ppm';
+  document.getElementById('setCo2Crit').value = config.co2Crit;
+  document.getElementById('lblCo2Crit').innerText = config.co2Crit + ' ppm';
+  document.getElementById('setBaud').value = config.baudRate;
+  document.getElementById('setAutoLock').checked = config.autoLock;
+  document.getElementById('settingsModal').style.display = 'flex';
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').style.display = 'none';
+}
+
+function saveSettings() {
+  const warnVal = parseInt(document.getElementById('setCo2Warn').value);
+  const critVal = parseInt(document.getElementById('setCo2Crit').value);
+
+  config.maxCap = parseInt(document.getElementById('setMaxCap').value);
+  config.co2Warn = warnVal;
+  config.co2Crit = Math.max(warnVal + 100, critVal); // Kritik sınır her zaman uyarıdan yüksek olsun
+  config.baudRate = parseInt(document.getElementById('setBaud').value);
+  config.autoLock = document.getElementById('setAutoLock').checked;
+
+  localStorage.setItem('bioglow_config', JSON.stringify(config));
+  applyConfigLabels();
+  updateUI();
+  closeSettings();
+  addLog(`Ayarlar güncellendi: Maks Kapasite ${config.maxCap} Kişi, CO₂ Eşiği ${config.co2Warn} ppm.`);
+}
+
+function resetDefaultSettings() {
+  config = { maxCap: 8, co2Warn: 800, co2Crit: 1200, baudRate: 9600, autoLock: true };
+  localStorage.setItem('bioglow_config', JSON.stringify(config));
+  openSettings();
+  applyConfigLabels();
+  updateUI();
+  addLog('Sistem ayarları FLL fabrika varsayılanlarına döndürüldü.');
+}
+
+function applyConfigLabels() {
+  document.getElementById('subPeople').innerText = `Maks. Kapasite: ${config.maxCap} Kişi`;
+  document.getElementById('subCo2').innerText = `Eşik Sınırı: ${config.co2Warn} ppm`;
+}
+
 function setMode(newMode) {
   mode = newMode;
   document.getElementById('btnSim').classList.toggle('active', mode === 'sim');
@@ -128,6 +252,11 @@ function setMode(newMode) {
 
 function changeVisitors(delta) {
   if (mode !== 'sim') return;
+  const isCritical = co2 >= config.co2Crit || people >= Math.round(config.maxCap * 1.75);
+  if (delta > 0 && config.autoLock && isCritical) {
+    addLog('⚠️ KİLİT AKTİF: Kritik eşik aşıldığı için yeni ziyaretçi girişi engellendi!');
+    return;
+  }
   people = Math.max(0, people + delta);
   addLog(delta > 0 ? `Mağaraya 1 ziyaretçi girdi (Toplam: ${people})` : `Mağaradan 1 ziyaretçi çıktı (Toplam: ${people})`);
   updateSimulation();
@@ -143,9 +272,10 @@ function updateSimulation() {
   if (mode !== 'sim') return;
   const targetCo2 = 420 + (people * 62) + (Math.random() * 8 - 4);
   co2 = Math.round(co2 + (targetCo2 - co2) * 0.45);
-  o2 = +(20.90 - (people * 0.045)).toFixed(2);
-  temp = +(14.2 + (people * 0.14)).toFixed(1);
-  hum = +(82.0 + (people * 0.35)).toFixed(1);
+  // Fiziksel gerçekçilik sınırları eklendi
+  o2 = Math.max(15.0, +(20.90 - (people * 0.045)).toFixed(2));
+  temp = Math.min(38.0, +(14.2 + (people * 0.14)).toFixed(1));
+  hum = Math.min(99.9, +(82.0 + (people * 0.35)).toFixed(1));
   updateUI();
 }
 
@@ -159,8 +289,12 @@ function updateUI() {
   const title = document.getElementById('statusTitle');
   const desc = document.getElementById('statusDesc');
   const co2El = document.getElementById('valCo2');
+  const addBtn = document.getElementById('btnAddVisitor');
 
-  if (co2 < 800 && people <= 8) {
+  const warnCap = config.maxCap;
+  const critCap = Math.round(config.maxCap * 1.75);
+
+  if (co2 < config.co2Warn && people <= warnCap) {
     document.documentElement.style.setProperty('--glow', '#10b981');
     orb.innerText = 'GÜVENLİ';
     orb.style.color = '#052e16';
@@ -168,7 +302,8 @@ function updateUI() {
     title.style.color = '#10b981';
     co2El.style.color = '#10b981';
     desc.innerText = 'Mağara içi gaz ve sıcaklık değerleri yarasa kolonisi için ideal aralıkta. Ziyaretçi girişine izin veriliyor.';
-  } else if (co2 < 1200 && people <= 14) {
+    addBtn.disabled = false;
+  } else if (co2 < config.co2Crit && people <= critCap) {
     document.documentElement.style.setProperty('--glow', '#f59e0b');
     orb.innerText = 'DİKKAT';
     orb.style.color = '#451a03';
@@ -176,6 +311,7 @@ function updateUI() {
     title.style.color = '#f59e0b';
     co2El.style.color = '#f59e0b';
     desc.innerText = 'CO₂ seviyesi yükseliyor! Yarasaların strese girmemesi için yeni turist girişi yavaşlatılmalı.';
+    addBtn.disabled = false;
   } else {
     document.documentElement.style.setProperty('--glow', '#ef4444');
     orb.innerText = 'KRİTİK';
@@ -184,6 +320,7 @@ function updateUI() {
     title.style.color = '#ef4444';
     co2El.style.color = '#ef4444';
     desc.innerText = 'Tehlikeli CO₂ ve ısı artışı! Yarasaların uyanmaması için mağara girişi otomatik kilitlendi.';
+    addBtn.disabled = config.autoLock;
   }
 
   history.push(co2);
@@ -202,12 +339,13 @@ function drawChart() {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
   }
 
+  const maxChartCo2 = Math.max(1550, config.co2Crit + 300);
   ctx.strokeStyle = '#38bdf8';
   ctx.lineWidth = 3;
   ctx.beginPath();
   history.forEach((val, idx) => {
     const x = (idx / (history.length - 1)) * (canvas.width - 40) + 20;
-    const y = canvas.height - Math.min(160, Math.max(20, ((val - 350) / 1200) * 150));
+    const y = canvas.height - Math.min(160, Math.max(20, ((val - 350) / (maxChartCo2 - 350)) * 150));
     if (idx === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
@@ -221,9 +359,9 @@ async function connectArduino() {
   }
   try {
     port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 9600 });
+    await port.open({ baudRate: config.baudRate });
     setMode('usb');
-    addLog('Arduino USB portuna başarıyla bağlanıldı (9600 baud).');
+    addLog(`Arduino USB portuna başarıyla bağlanıldı (${config.baudRate} baud).`);
     const decoder = new TextDecoderStream();
     port.readable.pipeTo(decoder.writable);
     reader = decoder.readable.getReader();
@@ -251,6 +389,7 @@ async function connectArduino() {
   }
 }
 
+applyConfigLabels();
 setInterval(() => { if (mode === 'sim') updateSimulation(); }, 1500);
 updateUI();
 </script>
